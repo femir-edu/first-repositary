@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>안청초등학교 오늘의 급식</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+</head>
+<body class="bg-slate-50 min-h-screen flex flex-col items-center p-4 antialiased">
+
+    <div class="w-full max-w-md bg-white rounded-2xl shadow-md border border-slate-100 overflow-hidden mt-6">
+        
+        <div class="bg-emerald-600 text-white p-6 text-center relative">
+            <h1 class="text-xl font-bold tracking-tight mb-1">
+                <i class="fa-solid fa-utensils mr-2"></i>안청초등학교 식단표 <임철용 제작>
+            </h1>
+            <p class="text-xs text-emerald-100 font-medium">경상남도 창원시 진해구</p>
+        </div>
+
+        <div class="flex items-center justify-between p-4 border-b border-slate-100 bg-slate-50">
+            <button id="prevBtn" class="p-2 text-slate-600 hover:text-emerald-600 transition-colors">
+                <i class="fa-solid fa-chevron-left text-lg"></i>
+            </button>
+            <div class="text-center">
+                <input type="date" id="datePicker" class="font-semibold text-slate-700 bg-transparent border-none focus:ring-0 text-center cursor-pointer text-lg">
+            </div>
+            <button id="nextBtn" class="p-2 text-slate-600 hover:text-emerald-600 transition-colors">
+                <i class="fa-solid fa-chevron-right text-lg"></i>
+            </button>
+        </div>
+
+        <div class="p-6 min-h-[300px] flex flex-col justify-between">
+            <div id="mealContent" class="space-y-4">
+                </div>
+
+            <div id="mealInfo" class="mt-6 pt-4 border-t border-slate-100 text-xs text-slate-400 hidden flex justify-between">
+                <span id="calorieInfo"><i class="fa-solid fa-fire mr-1"></i> 칼로리 정보</span>
+            </div>
+        </div>
+    </div>
+
+    <footer class="mt-8 text-center text-xs text-slate-400">
+        <p>나이스 오픈 API 데이터를 기반으로 제공됩니다.</p>
+    </footer>
+
+    <script>
+        // 나이스 API 기본 설정 (안청초등학교 세팅)
+        const API_URL = 'https://open.neis.go.kr/hub/mealServiceDietInfo';
+        const API_KEY = '7a08f426bf0e428bac0aec6778b1b37c'; // 여기에 발급받으신 KEY를 입력하면 호출 제한이 늘어납니다.
+        const OFFICE_CODE = 'S10'; // 경상남도교육청
+        const SCHOOL_CODE = '9211054'; // 안청초등학교
+
+        // DOM 요소 선택
+        const datePicker = document.getElementById('datePicker');
+        const prevBtn = document.getElementById('prevBtn');
+        const nextBtn = document.getElementById('nextBtn');
+        const mealContent = document.getElementById('mealContent');
+        const mealInfo = document.getElementById('mealInfo');
+        const calorieInfo = document.getElementById('calorieInfo');
+
+        // 상태 변수 (오늘 날짜 기본 설정)
+        let currentDate = new Date();
+
+        // 초기화 함수
+        function init() {
+            updateDateInput(currentDate);
+            fetchMeal(formatDateForAPI(currentDate));
+
+            // 이벤트 리스너 정의
+            datePicker.addEventListener('change', (e) => {
+                currentDate = new Date(e.target.value);
+                fetchMeal(formatDateForAPI(currentDate));
+            });
+
+            prevBtn.addEventListener('click', () => {
+                currentDate.setDate(currentDate.getDate() - 1);
+                updateDateInput(currentDate);
+                fetchMeal(formatDateForAPI(currentDate));
+            });
+
+            nextBtn.addEventListener('click', () => {
+                currentDate.setDate(currentDate.getDate() + 1);
+                updateDateInput(currentDate);
+                fetchMeal(formatDateForAPI(currentDate));
+            });
+        }
+
+        // 날짜 인풋 포맷팅 (YYYY-MM-DD)
+        function updateDateInput(date) {
+            const year = date.getFullYear();
+            const month = String(date.getMonth() + 1).padStart(2, '0');
+            const day = String(date.getDate()).padStart(2, '0');
+            datePicker.value = `${year}-${month}-${day}`;
+        }
+
+        // API 전송용 날짜 포맷팅 (YYYYMMDD)
+        function formatDateForAPI(date) {
+            const year = date.getFullYear();
+            const month = String(date.getMonth() + 1).padStart(2, '0');
+            const day = String(date.getDate()).padStart(2, '0');
+            return `${year}${month}${day}`;
+        }
+
+        // 알레르기 유발 정보 번호 제거 정규식
+        function cleanMenu(dishName) {
+            return dishName.replace(/\([0-9.]+\)/g, '').trim();
+        }
+
+        // 급식 데이터 비동기 호출
+        async function fetchMeal(dateStr) {
+            // 로딩 화면 표시
+            mealContent.innerHTML = `
+                <div class="flex flex-col items-center justify-center py-12 text-slate-400">
+                    <i class="fa-solid fa-spinner fa-spin text-3xl text-emerald-500 mb-3"></i>
+                    <p class="text-sm">식단을 가져오는 중입니다...</p>
+                </div>
+            `;
+            mealInfo.classList.add('hidden');
+
+            let url = `${API_URL}?Type=json&ATPT_OFCDC_SC_CODE=${OFFICE_CODE}&SD_SCHUL_CODE=${SCHOOL_CODE}&MLSV_YMD=${dateStr}`;
+            if (API_KEY) {
+                url += `&KEY=${API_KEY}`;
+            }
+
+            try {
+                const response = await fetch(url);
+                const data = await response.json();
+
+                if (data.mealServiceDietInfo) {
+                    const row = data.mealServiceDietInfo[1].row[0];
+                    const rawDish = row.DDISH_NM; // <br/>로 구분된 메뉴 정보
+                    const calories = row.CAL_INFO; // 칼로리 정보
+
+                    // <br/> 기준으로 쪼개서 배열로 정제
+                    const menuItems = rawDish.split('<br/>').map(item => cleanMenu(item)).filter(item => item);
+
+                    // 화면 렌더링
+                    let menuHtml = `<ul class="space-y-2.5">`;
+                    menuItems.forEach(item => {
+                        menuHtml += `
+                            <li class="flex items-center p-3 bg-slate-50 rounded-xl border border-slate-100 hover:bg-emerald-50/50 transition-colors">
+                                <span class="w-2 h-2 rounded-full bg-emerald-500 mr-3"></span>
+                                <span class="text-slate-700 font-medium text-base">${item}</span>
+                            </li>
+                        `;
+                    });
+                    menuHtml += `</ul>`;
+
+                    mealContent.innerHTML = menuHtml;
+
+                    // 칼로리 정보 표기
+                    calorieInfo.innerHTML = `<i class="fa-solid fa-fire text-amber-500 mr-1"></i> ${calories}`;
+                    mealInfo.classList.remove('hidden');
+
+                } else {
+                    // 급식이 없는 날 처리
+                    mealContent.innerHTML = `
+                        <div class="flex flex-col items-center justify-center py-12 text-slate-400">
+                            <i class="fa-solid fa-calendar-xmark text-4xl mb-3 text-slate-300"></i>
+                            <p class="text-sm font-medium">등록된 급식 정보가 없습니다.</p>
+                            <p class="text-xs text-slate-300 mt-1">(주말, 공휴일 또는 방학 방학일 수 있습니다.)</p>
+                        </div>
+                    `;
+                }
+            } catch (error) {
+                console.error(error);
+                mealContent.innerHTML = `
+                    <div class="flex flex-col items-center justify-center py-12 text-rose-400">
+                        <i class="fa-solid fa-circle-exclamation text-3xl mb-3"></i>
+                        <p class="text-sm font-semibold">데이터를 불러오지 못했습니다.</p>
+                        <p class="text-xs text-slate-400 mt-1">네트워크 상태를 확인해 주세요.</p>
+                    </div>
+                `;
+            }
+        }
+
+        // 실행
+        init();
+    </script>
+</body>
+</html>
